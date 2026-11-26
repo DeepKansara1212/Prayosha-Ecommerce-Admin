@@ -91,21 +91,19 @@ type FormValues = z.infer<typeof schema>
 
 const FONT = "var(--font-body)"
 
-const BADGE_OPTIONS = ['', 'BESTSELLER', 'NEW', 'LIMITED', 'RARE', 'GIFT SET'] as const
+const BADGE_OPTIONS = ['', 'HOT SELLING', 'TRENDING', 'NEW ARRIVAL', 'OUR COLLECTION'] as const
 
 const BADGE_COLOR: Record<string, string> = {
-  BESTSELLER: '#C49A3C',
-  NEW:        '#5A8A6A',
-  LIMITED:    '#7B5EA7',
-  RARE:       '#A85050',
-  'GIFT SET': '#0369A1',
+  'HOT SELLING': '#C49A3C',
+  TRENDING:      '#0369A1',
+  'NEW ARRIVAL': '#5A8A6A',
+  'OUR COLLECTION': '#7B5EA7',
 }
 const BADGE_BG: Record<string, string> = {
-  BESTSELLER: '#FEF9EC',
-  NEW:        '#ECFDF5',
-  LIMITED:    '#F0EAF7',
-  RARE:       '#FEF2F2',
-  'GIFT SET': '#E0F2FE',
+  'HOT SELLING': '#FEF9EC',
+  TRENDING:      '#E0F2FE',
+  'NEW ARRIVAL': '#ECFDF5',
+  'OUR COLLECTION': '#F0EAF7',
 }
 
 const ACCEPTED = ['image/jpeg', 'image/jpg', 'image/png', 'image/webp']

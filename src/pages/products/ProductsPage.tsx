@@ -14,14 +14,13 @@ import { getCategories } from '../../api/categories.api'
 
 type StockStatus = 'all' | 'inStock' | 'lowStock' | 'outOfStock'
 
-const BADGE_OPTS = ['', 'BESTSELLER', 'NEW', 'LIMITED', 'RARE', 'GIFT SET'] as const
+const BADGE_OPTS = ['', 'HOT SELLING', 'TRENDING', 'NEW ARRIVAL', 'OUR COLLECTION'] as const
 
 const BADGE_STYLE: Record<string, { bg: string; color: string }> = {
-  BESTSELLER: { bg: '#FEF9EC', color: '#C49A3C' },
-  NEW:        { bg: '#ECFDF5', color: '#5A8A6A' },
-  LIMITED:    { bg: '#F0EAF7', color: '#7B5EA7' },
-  RARE:       { bg: '#FEF2F2', color: '#A85050' },
-  'GIFT SET': { bg: '#E0F2FE', color: '#0369A1' },
+  'HOT SELLING': { bg: '#FEF9EC', color: '#C49A3C' },
+  TRENDING:      { bg: '#E0F2FE', color: '#0369A1' },
+  'NEW ARRIVAL': { bg: '#ECFDF5', color: '#5A8A6A' },
+  'OUR COLLECTION': { bg: '#F0EAF7', color: '#7B5EA7' },
 }
 
 const FONT = "var(--font-body)"

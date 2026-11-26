@@ -10,6 +10,8 @@ import {
   reorderBanners,
   type HeroBanner,
 } from '../../api/heroBanners.api'
+import { getCategories } from '../../api/categories.api'
+import { getSubCategories } from '../../api/subcategories.api'
 import { useToast } from '../../store/toastStore'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
@@ -137,20 +139,35 @@ interface DrawerProps {
 function BannerDrawer({ open, editing, onClose, onSave, isPending }: DrawerProps) {
   const [order, setOrder] = useState('0')
   const [isActive, setIsActive] = useState(true)
+  const [category, setCategory] = useState('')
+  const [subCategory, setSubCategory] = useState('')
   const [imageFile, setImageFile] = useState<File | null>(null)
   const [imagePreview, setImagePreview] = useState<string | null>(null)
   const fileRef = useRef<HTMLInputElement>(null)
+  const categoriesQuery = useQuery({
+    queryKey: ['categories'],
+    queryFn: getCategories,
+  })
+  const subCategoriesQuery = useQuery({
+    queryKey: ['banner-subcategories', category],
+    queryFn: () => getSubCategories(category),
+    enabled: open && Boolean(category),
+  })
 
   useEffect(() => {
     if (open) {
       if (editing) {
         setOrder(String(editing.order))
         setIsActive(editing.isActive)
+        setCategory(editing.category ?? '')
+        setSubCategory(editing.subCategory ?? '')
         setImageFile(null)
         setImagePreview(editing.imageUrl)
       } else {
         setOrder('0')
         setIsActive(true)
+        setCategory('')
+        setSubCategory('')
         setImageFile(null)
         setImagePreview(null)
       }
@@ -172,6 +189,8 @@ function BannerDrawer({ open, editing, onClose, onSave, isPending }: DrawerProps
     if (imageFile) form.append('image', imageFile)
     form.append('order', order || '0')
     form.append('isActive', String(isActive))
+    form.append('category', category)
+    form.append('subCategory', subCategory)
 
     onSave(form, editing?._id)
   }
@@ -457,8 +476,73 @@ function BannerDrawer({ open, editing, onClose, onSave, isPending }: DrawerProps
             </div>
           )}
 
+          {/* Product destination */}
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
+            <div>
+              <label htmlFor="banner-category" style={LABEL}>Product Category</label>
+              <select
+                id="banner-category"
+                value={category}
+                disabled={categoriesQuery.isLoading || categoriesQuery.isError}
+                onChange={e => {
+                  setCategory(e.target.value)
+                  setSubCategory('')
+                }}
+                style={{
+                  ...INPUT_BASE,
+                  height: 36,
+                  opacity: categoriesQuery.isLoading || categoriesQuery.isError ? 0.6 : 1,
+                }}
+              >
+                <option value="">No category destination</option>
+                {(categoriesQuery.data ?? []).map(item => (
+                  <option key={item._id} value={item.slug}>{item.name}</option>
+                ))}
+              </select>
+              {categoriesQuery.isError && (
+                <button
+                  type="button"
+                  onClick={() => void categoriesQuery.refetch()}
+                  style={{ marginTop: 4, padding: 0, border: 0, background: 'none', color: '#A85050', font: `12px ${FONT}`, cursor: 'pointer' }}
+                >
+                  Could not load categories. Retry
+                </button>
+              )}
+            </div>
+            <div>
+              <label htmlFor="banner-subcategory" style={LABEL}>Subcategory</label>
+              <select
+                id="banner-subcategory"
+                value={subCategory}
+                disabled={!category || subCategoriesQuery.isLoading || subCategoriesQuery.isError}
+                onChange={e => setSubCategory(e.target.value)}
+                style={{
+                  ...INPUT_BASE,
+                  height: 36,
+                  opacity: !category || subCategoriesQuery.isLoading || subCategoriesQuery.isError ? 0.6 : 1,
+                }}
+              >
+                <option value="">
+                  {category ? 'All products in this category' : 'Select a category first'}
+                </option>
+                {(subCategoriesQuery.data ?? []).map(item => (
+                  <option key={item._id} value={item._id}>{item.name}</option>
+                ))}
+              </select>
+              {subCategoriesQuery.isError && (
+                <button
+                  type="button"
+                  onClick={() => void subCategoriesQuery.refetch()}
+                  style={{ marginTop: 4, padding: 0, border: 0, background: 'none', color: '#A85050', font: `12px ${FONT}`, cursor: 'pointer' }}
+                >
+                  Could not load subcategories. Retry
+                </button>
+              )}
+            </div>
+          </div>
+
           {/* Order + Active */}
-          <div style={{ display: 'grid', gridTemplateColumns: '100px 1fr', gap: 12, alignItems: 'end' }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12, alignItems: 'start' }}>
             <div>
               <label style={LABEL}>Order</label>
               <input

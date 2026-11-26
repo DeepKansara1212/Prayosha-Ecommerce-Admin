@@ -10,6 +10,8 @@ export interface HeroBanner {
   subtitle?: string
   ctaText?: string
   ctaLink?: string
+  category?: string
+  subCategory?: string
   order: number
   isActive: boolean
   createdAt: string
