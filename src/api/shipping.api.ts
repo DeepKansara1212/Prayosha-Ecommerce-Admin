@@ -46,7 +46,11 @@ export async function createShipment(
   orderId: string,
   provider: string,
   tracking?: AfterShipTrackingInput,
-  options?: { courierCompanyId?: number },
+  options?: {
+    courierCompanyId?: number
+    shiprocketOrderId?: string
+    shipmentId?: string
+  },
 ): Promise<ShipmentCreationResult> {
   const res = await client.post(`/api/v1/admin/orders/${orderId}/shipments`, {
     provider,

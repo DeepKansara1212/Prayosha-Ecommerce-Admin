@@ -154,14 +154,21 @@ function ShippingPanel({ order }: { order: Order }) {
   })
   const activeProviders = (providers ?? []).filter(p => p.isActive)
 
-  const [selectedProvider, setSelectedProvider] = useState('')
+  const [selectedProvider, setSelectedProvider] = useState(order.shippingProvider ?? '')
   const [selectedShiprocketCourierId, setSelectedShiprocketCourierId] = useState<number | null>(null)
+  const [recoveryOrderId, setRecoveryOrderId] = useState('')
+  const [recoveryShipmentId, setRecoveryShipmentId] = useState('')
   const [courierName, setCourierName] = useState('')
   const [afterShipTrackingNumber, setAfterShipTrackingNumber] = useState('')
   const shiprocketCouriersQuery = useQuery({
     queryKey: ['shiprocket-couriers', order._id],
     queryFn: () => getShiprocketCouriers(order._id),
-    enabled: selectedProvider === 'shiprocket' && !order.shippingProvider,
+    enabled: selectedProvider === 'shiprocket' &&
+      (!order.shippingProvider || (
+        order.shippingProvider === 'shiprocket' &&
+        !order.awbNumber &&
+        ['Creating', 'AWB assignment failed'].includes(order.shippingStatus ?? '')
+      )),
     staleTime: 5 * 60 * 1000,
   })
   const shiprocketCouriersError =
@@ -190,11 +197,19 @@ function ShippingPanel({ order }: { order: Order }) {
   const createMutation = useMutation({
     mutationFn: () => {
       if (selectedProvider === 'shiprocket') {
-        if (selectedShiprocketCourierId === null) {
+        if (!order.awbNumber && selectedShiprocketCourierId === null) {
           throw new Error('Select a ShipRocket courier before creating the shipment')
         }
         return createShipment(order._id, selectedProvider, undefined, {
-          courierCompanyId: selectedShiprocketCourierId,
+          ...(selectedShiprocketCourierId !== null
+            ? { courierCompanyId: selectedShiprocketCourierId }
+            : {}),
+          ...(order.shippingProvider === 'shiprocket' && !order.shipmentId
+            ? {
+                shiprocketOrderId: recoveryOrderId.trim(),
+                shipmentId: recoveryShipmentId.trim(),
+              }
+            : {}),
         })
       }
       if (selectedProvider !== 'aftership') {
@@ -224,7 +239,7 @@ function ShippingPanel({ order }: { order: Order }) {
     onError: (err: unknown) => {
       const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message
       toast.error(msg || 'Failed to create shipment')
-      if (selectedProvider === 'aftership') invalidate()
+      invalidate()
     },
   })
 
@@ -479,6 +494,80 @@ function ShippingPanel({ order }: { order: Order }) {
         <div style={{ fontFamily: FONT, fontSize: 13, color: '#6B6057' }}>
           Status: <span style={{ color: '#7B5EA7', fontWeight: 500 }}>{order.shippingStatus || 'Awaiting update'}</span>
         </div>
+        {order.shippingProvider === 'shiprocket' &&
+          ['Creating', 'AWB assignment failed', 'Shipment finalization pending'].includes(order.shippingStatus ?? '') && (
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 10, padding: 12, background: '#F5F0E8', border: '1px solid #E2DAC8', borderRadius: 4 }}>
+            <p style={{ fontFamily: FONT, fontSize: 13, color: '#6B6057', margin: 0 }}>
+              ShipRocket may already have created this shipment. Do not create another one. Enter the IDs shown in the previous error or in ShipRocket, then retry courier assignment.
+            </p>
+            {!order.shipmentId && (
+              <>
+                <input
+                  aria-label="ShipRocket order ID"
+                  value={recoveryOrderId}
+                  onChange={event => setRecoveryOrderId(event.target.value.replace(/\D/g, ''))}
+                  placeholder="ShipRocket order ID"
+                  inputMode="numeric"
+                  style={{ padding: '9px 10px', background: '#fff', border: '1px solid #E2DAC8', borderRadius: 4, fontFamily: FONT, fontSize: 13 }}
+                />
+                <input
+                  aria-label="ShipRocket shipment ID"
+                  value={recoveryShipmentId}
+                  onChange={event => setRecoveryShipmentId(event.target.value.replace(/\D/g, ''))}
+                  placeholder="ShipRocket shipment ID"
+                  inputMode="numeric"
+                  style={{ padding: '9px 10px', background: '#fff', border: '1px solid #E2DAC8', borderRadius: 4, fontFamily: FONT, fontSize: 13 }}
+                />
+              </>
+            )}
+            {!order.awbNumber && (
+              <>
+                <label htmlFor="shiprocket-recovery-courier" style={{ fontFamily: FONT, fontSize: 12, color: '#6B6057' }}>
+                  Select an available courier
+                </label>
+                <select
+                  id="shiprocket-recovery-courier"
+                  value={selectedShiprocketCourierId ?? ''}
+                  onChange={event => setSelectedShiprocketCourierId(event.target.value ? Number(event.target.value) : null)}
+                  disabled={busy || shiprocketCouriersQuery.isLoading || shiprocketCouriersQuery.isError}
+                  style={{ padding: '9px 10px', background: '#fff', border: '1px solid #E2DAC8', borderRadius: 4, fontFamily: FONT, fontSize: 13 }}
+                >
+                  <option value="">
+                    {shiprocketCouriersQuery.isLoading ? 'Loading available couriers...' : 'Select a courier'}
+                  </option>
+                  {(shiprocketCouriersQuery.data ?? []).map(courier => (
+                    <option key={courier.courierCompanyId} value={courier.courierCompanyId}>
+                      {courier.courierName || `Courier ${courier.courierCompanyId}`} - {fmtRate(courier.charge)}
+                    </option>
+                  ))}
+                </select>
+                {shiprocketCouriersQuery.isError && (
+                  <p style={{ fontFamily: FONT, fontSize: 12, color: '#A85050', margin: 0 }}>{shiprocketCouriersError}</p>
+                )}
+              </>
+            )}
+            <button
+              style={{ ...btnPrimary, alignSelf: 'flex-start' }}
+              disabled={
+                busy ||
+                (!order.awbNumber && (
+                  selectedShiprocketCourierId === null ||
+                  shiprocketCouriersQuery.isLoading ||
+                  shiprocketCouriersQuery.isError
+                )) ||
+                (!order.shipmentId && (!recoveryOrderId.trim() || !recoveryShipmentId.trim()))
+              }
+              onClick={() => createMutation.mutate()}
+            >
+              {createMutation.isPending && <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} />}
+              {order.awbNumber
+                ? 'Retry Shipment Setup'
+                : order.shipmentId
+                  ? 'Retry Courier Assignment'
+                  : 'Recover Existing Shipment'}
+            </button>
+          </div>
+        )}
         {order.shipmentCreatedAt && (
           <div style={{ fontFamily: FONT, fontSize: 13, color: '#6B6057' }}>
             Shipment Date: <span style={{ color: '#1C1A17', fontWeight: 500 }}>{fmtCheckpointDate(order.shipmentCreatedAt)}</span>

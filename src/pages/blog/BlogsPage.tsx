@@ -95,8 +95,14 @@ function makeId() {
   return Math.random().toString(36).slice(2);
 }
 
+function getBlogImage(blog: Blog): string | undefined {
+  return blog.images?.[0] ??
+    blog.content?.find((section) => section.type === "image" && section.image)?.image;
+}
+
 function normalizeContent(content: BlogSection[]) {
   return content.flatMap((section) => {
+    if (section.type === "image" || section.image) return [];
     if (section.type) return [{ ...section, _id: makeId() }];
     const normalized: Array<BlogSection & { _id: string }> = [];
     if (section.title) {
@@ -162,31 +168,27 @@ function ActiveToggle({
   );
 }
 
-// ── ImagesField ───────────────────────────────────────────────────────────────
-// Native file picker: selected files upload straight to Cloudinary via the
-// backend's /admin/blogs/upload-images route and are added as article content.
+// ── BlogImageField ────────────────────────────────────────────────────────────
+// The blog cover image is uploaded separately from the article's content.
 
-function ImagesField({
-  label,
+function BlogImageField({
+  image,
   onChange,
 }: {
-  label: string;
-  onChange: (urls: string[]) => void;
+  image: string;
+  onChange: (url: string) => void;
 }) {
   const toast = useToast();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const [uploading, setUploading] = useState(false);
-  const [pendingCount, setPendingCount] = useState(0);
 
   const handleFiles = async (fileList: FileList | null) => {
     if (!fileList || fileList.length === 0) return;
-    const files = Array.from(fileList);
 
     setUploading(true);
-    setPendingCount(files.length);
     try {
-      const urls = await uploadBlogImages(files);
-      onChange(urls);
+      const [url] = await uploadBlogImages([fileList[0]]);
+      if (url) onChange(url);
     } catch (err: unknown) {
       const msg =
         (err as { response?: { data?: { message?: string } } })?.response?.data
@@ -194,7 +196,6 @@ function ImagesField({
       toast.error(msg);
     } finally {
       setUploading(false);
-      setPendingCount(0);
       if (fileInputRef.current) fileInputRef.current.value = "";
     }
   };
@@ -205,11 +206,47 @@ function ImagesField({
         ref={fileInputRef}
         type="file"
         accept="image/jpeg,image/jpg,image/png,image/webp"
-        multiple
         onChange={(e) => handleFiles(e.target.files)}
         style={{ display: "none" }}
       />
 
+      {image && (
+        <div style={{ display: "flex", alignItems: "flex-start", gap: 12, marginBottom: 10 }}>
+          <img
+            src={image}
+            alt="Blog cover"
+            style={{
+              width: 120,
+              aspectRatio: "1",
+              objectFit: "cover",
+              borderRadius: 4,
+              border: "1px solid #E2DAC8",
+            }}
+          />
+          <button
+            type="button"
+            onClick={() => onChange("")}
+            disabled={uploading}
+            aria-label="Remove blog image"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: 5,
+              padding: "7px 10px",
+              color: "#A85050",
+              background: "transparent",
+              border: "1px solid #E2DAC8",
+              borderRadius: 4,
+              fontFamily: FONT,
+              fontSize: 13,
+              cursor: uploading ? "not-allowed" : "pointer",
+            }}
+          >
+            <X size={13} />
+            Remove image
+          </button>
+        </div>
+      )}
       <button
         type="button"
         onClick={() => fileInputRef.current?.click()}
@@ -230,9 +267,8 @@ function ImagesField({
         }}
       >
         <ImagePlus size={14} />
-        {uploading ? `Uploading ${pendingCount}…` : label}
+        {uploading ? "Uploading…" : image ? "Replace Blog Image" : "Add Blog Image"}
       </button>
-
     </div>
   );
 }
@@ -247,8 +283,6 @@ interface SectionRowProps {
 }
 
 function SectionRow({ section, index, onChange, onRemove }: SectionRowProps) {
-  const isImage = section.type === "image" && Boolean(section.image);
-
   return (
     <div
       style={{
@@ -275,73 +309,51 @@ function SectionRow({ section, index, onChange, onRemove }: SectionRowProps) {
       <div
         style={{ flex: 1, display: "flex", flexDirection: "column", gap: 6 }}
       >
-        {isImage ? (
-          <>
-            <img
-              src={section.image}
-              alt=""
-              style={{
-                width: "100%",
-                maxWidth: 280,
-                aspectRatio: "1",
-                objectFit: "cover",
-                borderRadius: 4,
-                border: "1px solid #E2DAC8",
-              }}
-            />
-            <span style={{ fontFamily: FONT, fontSize: 13, color: "#9E9590" }}>
-              Square article image
-            </span>
-          </>
+        <select
+          value={section.type ?? "paragraph"}
+          onChange={(event) =>
+            onChange(index, {
+              ...section,
+              type: event.target.value as BlogSection["type"],
+              text: section.text ?? "",
+            })
+          }
+          style={INPUT_BASE}
+        >
+          <option value="paragraph">Paragraph</option>
+          <option value="heading">Heading</option>
+          <option value="subheading">Subheading</option>
+          <option value="quote">Quote</option>
+          <option value="list">List</option>
+        </select>
+        {section.type === "list" ? (
+          <textarea
+            value={(section.items ?? []).join("\n")}
+            onChange={(event) =>
+              onChange(index, {
+                ...section,
+                type: "list",
+                items: event.target.value.split("\n"),
+              })
+            }
+            placeholder="Enter one list item per line"
+            rows={4}
+            style={{ ...INPUT_BASE, resize: "vertical", lineHeight: 1.6 }}
+          />
         ) : (
-          <>
-            <select
-              value={section.type ?? "paragraph"}
-              onChange={(event) =>
-                onChange(index, {
-                  ...section,
-                  type: event.target.value as BlogSection["type"],
-                  text: section.text ?? "",
-                })
-              }
-              style={INPUT_BASE}
-            >
-              <option value="paragraph">Paragraph</option>
-              <option value="heading">Heading</option>
-              <option value="subheading">Subheading</option>
-              <option value="quote">Quote</option>
-              <option value="list">List</option>
-            </select>
-            {section.type === "list" ? (
-              <textarea
-                value={(section.items ?? []).join("\n")}
-                onChange={(event) =>
-                  onChange(index, {
-                    ...section,
-                    type: "list",
-                    items: event.target.value.split("\n"),
-                  })
-                }
-                placeholder="Enter one list item per line"
-                rows={4}
-                style={{ ...INPUT_BASE, resize: "vertical", lineHeight: 1.6 }}
-              />
-            ) : (
-              <textarea
-                value={section.text ?? ""}
-                onChange={(event) =>
-                  onChange(index, { ...section, text: event.target.value })
-                }
-                placeholder={
-                  section.type === "heading" ? "Heading" :
-                    section.type === "subheading" ? "Subheading" :
-                      section.type === "quote" ? "Quote" : "Write your article content…"
-                }
-                rows={section.type === "heading" || section.type === "subheading" ? 2 : 4}
-                style={{ ...INPUT_BASE, resize: "vertical", lineHeight: 1.6 }}
-              />
-            )}
-          </>
+          <textarea
+            value={section.text ?? ""}
+            onChange={(event) =>
+              onChange(index, { ...section, text: event.target.value })
+            }
+            placeholder={
+              section.type === "heading" ? "Heading" :
+                section.type === "subheading" ? "Subheading" :
+                  section.type === "quote" ? "Quote" : "Write your article content…"
+            }
+            rows={section.type === "heading" || section.type === "subheading" ? 2 : 4}
+            style={{ ...INPUT_BASE, resize: "vertical", lineHeight: 1.6 }}
+          />
         )}
       </div>
 
@@ -386,6 +398,7 @@ function BlogDrawer({
   const [slugManual, setSlugManual] = useState(false);
   const [subtitle, setSubtitle] = useState("");
   const [excerpt, setExcerpt] = useState("");
+  const [image, setImage] = useState("");
   const [category, setCategory] = useState<BlogCategory>("Crystal Guides");
   const [featured, setFeatured] = useState(false);
   const [isPublished, setIsPublished] = useState(true);
@@ -404,20 +417,19 @@ function BlogDrawer({
         setCategory(editing.category);
         setFeatured(editing.featured);
         setIsPublished(editing.isPublished);
-        setSections([
-          ...normalizeContent(editing.content),
-          ...(editing.images ?? []).map((image) => ({
-            type: "image" as const,
-            image,
-            _id: makeId(),
-          })),
-        ]);
+        setImage(
+          editing.images?.[0] ??
+            editing.content.find((section) => section.type === "image" && section.image)?.image ??
+            "",
+        );
+        setSections(normalizeContent(editing.content));
       } else {
         setTitle("");
         setSlug("");
         setSlugManual(false);
         setSubtitle("");
         setExcerpt("");
+        setImage("");
         setCategory("Crystal Guides");
         setFeatured(false);
         setIsPublished(true);
@@ -448,14 +460,6 @@ function BlogDrawer({
     setSections((prev) => prev.filter((_, i) => i !== index));
   };
 
-  const insertImages = (index: number, urls: string[]) => {
-    setSections((previous) => [
-      ...previous.slice(0, index),
-      ...urls.map((image) => ({ type: "image" as const, image, _id: makeId() })),
-      ...previous.slice(index),
-    ]);
-  };
-
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const content: BlogSection[] = sections.map(
@@ -468,7 +472,7 @@ function BlogDrawer({
         subtitle: subtitle || undefined,
         excerpt,
         category,
-        images: [],
+        images: image ? [image] : [],
         featured,
         isPublished,
         content,
@@ -621,6 +625,12 @@ function BlogDrawer({
             />
           </div>
 
+          {/* One cover image per blog post */}
+          <div>
+            <label style={LABEL}>Blog Image</label>
+            <BlogImageField image={image} onChange={setImage} />
+          </div>
+
           {/* Category */}
           <div>
             <label style={LABEL}>Category *</label>
@@ -688,12 +698,6 @@ function BlogDrawer({
                     onChange={updateSection}
                     onRemove={removeSection}
                   />
-                  <div style={{ padding: "6px 0 2px 28px" }}>
-                    <ImagesField
-                      label="Insert Square Image Here"
-                      onChange={(urls) => insertImages(index + 1, urls)}
-                    />
-                  </div>
                 </div>
               ))}
             </div>
@@ -1023,9 +1027,9 @@ export default function BlogsPage() {
                         flexShrink: 0,
                       }}
                     >
-                      {blog.content?.find((section) => section.type === "image" && section.image)?.image ?? blog.images?.[0] ? (
+                      {getBlogImage(blog) ? (
                         <img
-                          src={blog.content?.find((section) => section.type === "image" && section.image)?.image ?? blog.images[0]}
+                          src={getBlogImage(blog)}
                           alt=""
                           style={{
                             width: "100%",
