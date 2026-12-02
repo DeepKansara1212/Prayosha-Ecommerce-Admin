@@ -352,7 +352,7 @@ function PasswordSection() {
 
 function StoreInfoSection() {
   const INFO_ROWS = [
-    { label: 'Store Name',    value: 'prayosha crystals' },
+    { label: 'Store Name',    value: 'Prayosha Crystals' },
     { label: 'Currency',      value: '₹ INR' },
     { label: 'Country',       value: 'India' },
     { label: 'Payment',       value: 'COD + Razorpay' },
