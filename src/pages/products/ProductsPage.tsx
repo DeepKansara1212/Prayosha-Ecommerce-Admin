@@ -9,6 +9,7 @@ import {
   type Product,
 } from '../../api/products.api'
 import { getCategories } from '../../api/categories.api'
+import { useToast } from '../../store/toastStore'
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -152,8 +153,13 @@ function DeleteDialog({
 
 // ── Main component ─────────────────────────────────────────────────────────────
 
+function apiErrorMessage(err: unknown, fallback: string): string {
+  return (err as { response?: { data?: { message?: string } } })?.response?.data?.message ?? fallback
+}
+
 export default function ProductsPage() {
   const qc = useQueryClient()
+  const toast = useToast()
 
   const [search, setSearch]               = useState('')
   const [debouncedSearch, setDebouncedSearch] = useState('')
@@ -201,6 +207,7 @@ export default function ProductsPage() {
     mutationFn: ({ id, isActive }: { id: string; isActive: boolean }) =>
       updateProduct(id, { isActive }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['admin-products'] }),
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, 'Failed to update product status')),
   })
 
   const removeMutation = useMutation({
@@ -209,6 +216,7 @@ export default function ProductsPage() {
       qc.invalidateQueries({ queryKey: ['admin-products'] })
       setConfirmDelete(null)
     },
+    onError: (err: unknown) => toast.error(apiErrorMessage(err, 'Failed to delete product')),
   })
 
   // ── Derived data ──────────────────────────────────────────────────────────────
