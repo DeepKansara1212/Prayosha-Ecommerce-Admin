@@ -110,7 +110,7 @@ function DeleteDialog({
           Delete product?
         </p>
         <p style={{ fontFamily: FONT, fontSize: 13, color: '#6B6057', marginBottom: 24, lineHeight: 1.6 }}>
-          "{product.name}" will be deactivated and removed from the storefront. This cannot be undone.
+          "{product.name}" will be permanently deleted and removed from customers' carts and wishlists. Past orders are not affected. This cannot be undone. To only hide it, set it to Inactive instead.
         </p>
         <div style={{ display: 'flex', gap: 10, justifyContent: 'flex-end' }}>
           <button
